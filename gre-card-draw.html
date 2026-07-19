@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>抽卡单词本</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f1eb;
+      --ink: #514845;
+      --muted: #988b87;
+      --pink: #d2aaa8;
+      --green: #a8b8a0;
+      --gold: #ddd0a5;
+      --red: #cfa3a1;
+      --card: #fffafa;
+      --shadow: 0 18px 40px rgba(76, 60, 56, .14);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 0%, rgba(210, 170, 168, .32), transparent 30%),
+        linear-gradient(180deg, #fbf7f2 0%, var(--bg) 100%);
+    }
+
+    .app {
+      width: min(620px, 100%);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding-bottom: 92px;
+      position: relative;
+    }
+
+    header {
+      padding: 26px 20px 34px;
+      text-align: center;
+      color: white;
+      background: linear-gradient(135deg, #c99d9b, #d8bbb5);
+      box-shadow: 0 8px 24px rgba(174, 133, 130, .18);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: 1px;
+    }
+
+    header p {
+      margin: 8px 0 0;
+      opacity: .9;
+      font-size: 14px;
+    }
+
+    main { padding: 22px 20px; }
+
+    .panel {
+      background: rgba(255, 250, 250, .88);
+      border: 1px solid rgba(255, 255, 255, .7);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .importer {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .file-line {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    input[type="file"] {
+      width: 100%;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px dashed #cdb9b4;
+      background: #fff;
+      color: var(--muted);
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      text-align: center;
+      margin-bottom: 22px;
+    }
+
+    .stat {
+      padding: 13px 6px;
+      border-radius: 14px;
+      background: rgba(255, 250, 250, .9);
+      box-shadow: 0 8px 18px rgba(76, 60, 56, .08);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 24px;
+      color: #c99d9b;
+      line-height: 1;
+    }
+
+    .stat span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .progress {
+      text-align: center;
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .card-wrap { perspective: 1000px; }
+
+    .card {
+      min-height: 360px;
+      border-radius: 20px;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+      cursor: pointer;
+      box-shadow: var(--shadow);
+    }
+
+    .card.flipped { transform: rotateY(180deg); }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      padding: 34px;
+      border-radius: 20px;
+      background: var(--card);
+      backface-visibility: hidden;
+      overflow: auto;
+    }
+
+    .back { transform: rotateY(180deg); align-items: flex-start; }
+
+    .word {
+      margin: 0;
+      font-size: clamp(42px, 11vw, 72px);
+      line-height: 1;
+      text-align: center;
+      color: #4f4643;
+      word-break: break-word;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .meaning {
+      width: 100%;
+      font-size: 24px;
+      line-height: 1.45;
+      font-weight: 800;
+      color: #4f4643;
+      white-space: pre-wrap;
+    }
+
+    .meta {
+      width: 100%;
+      color: var(--muted);
+      line-height: 1.6;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 13px;
+      padding: 16px 10px;
+      color: white;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(76, 60, 56, .1);
+      transition: transform .12s ease, filter .12s ease;
+    }
+
+    button:active { transform: translateY(2px) scale(.99); }
+    button:hover { filter: brightness(1.02); }
+    button.red { background: var(--red); }
+    button.gold { background: var(--gold); color: #6c5d4e; }
+    button.green { background: var(--green); }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .tool {
+      padding: 12px 8px;
+      color: var(--ink);
+      background: rgba(255, 250, 250, .92);
+      font-size: 14px;
+      border: 1px solid rgba(205, 185, 180, .45);
+    }
+
+    .empty {
+      min-height: 280px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    nav {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: min(620px, 100%);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 12px 16px 18px;
+      background: rgba(255, 250, 250, .94);
+      box-shadow: 0 -8px 26px rgba(76, 60, 56, .09);
+      backdrop-filter: blur(12px);
+    }
+
+    nav button {
+      background: transparent;
+      color: var(--muted);
+      box-shadow: none;
+      padding: 8px;
+      font-size: 13px;
+    }
+
+    nav b {
+      display: block;
+      font-size: 23px;
+      margin-bottom: 3px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 86px;
+      transform: translateX(-50%);
+      max-width: min(560px, calc(100% - 32px));
+      padding: 12px 16px;
+      border-radius: 999px;
+      color: white;
+      background: rgba(68, 60, 58, .88);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-6px);
+    }
+
+    @media (max-width: 430px) {
+      header h1 { font-size: 23px; }
+      main { padding: 16px 14px; }
+      .stats { gap: 6px; }
+      .stat strong { font-size: 20px; }
+      .card { min-height: 330px; }
+      .actions { gap: 9px; }
+      button { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>抽卡单词本</h1>
+      <p>导入 Excel / CSV，一张一张狠狠干</p>
+    </header>
+
+    <main>
+      <section class="panel importer">
+        <div class="file-line">
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" />
+        </div>
+        <p class="hint">支持表头如：英文/单词/word + 中文/释义/meaning。没有表头也行，默认第 1 列是单词，第 2 列是释义。</p>
+      </section>
+
+      <section class="stats">
+        <div class="stat"><strong id="streak">0</strong><span>连续打卡</span></div>
+        <div class="stat"><strong id="total">0</strong><span>累计单词</span></div>
+        <div class="stat"><strong id="known">0</strong><span>已掌握</span></div>
+        <div class="stat"><strong id="rate">0%</strong><span>掌握率</span></div>
+      </section>
+
+      <p class="progress" id="progress">0 / 0</p>
+
+      <section id="studyArea">
+        <div class="panel empty">
+          <div>
+            <strong>先导入一个 Excel 文件</strong><br />
+            然后点卡片翻面，认识就过，模糊就再来，不认识就重点复盘。
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav>
+      <button id="todayBtn"><b>📖</b>今日学习</button>
+      <button id="shuffleBtn"><b>🃏</b>洗牌</button>
+      <button id="statsBtn"><b>📊</b>统计</button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      words: [],
+      index: 0,
+      flipped: false,
+      known: 0,
+      fuzzy: 0,
+      unknown: 0,
+      seen: 0,
+      streak: Number(localStorage.getItem("cardWordStreak") || 0),
+      lastDate: localStorage.getItem("cardWordLastDate") || ""
+    };
+
+    const els = {
+      fileInput: document.querySelector("#fileInput"),
+      studyArea: document.querySelector("#studyArea"),
+      progress: document.querySelector("#progress"),
+      streak: document.querySelector("#streak"),
+      total: document.querySelector("#total"),
+      known: document.querySelector("#known"),
+      rate: document.querySelector("#rate"),
+      toast: document.querySelector("#toast"),
+      todayBtn: document.querySelector("#todayBtn"),
+      shuffleBtn: document.querySelector("#shuffleBtn"),
+      statsBtn: document.querySelector("#statsBtn")
+    };
+
+    function showToast(text) {
+      els.toast.textContent = text;
+      els.toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => els.toast.classList.remove("show"), 1700);
+    }
+
+    function normalizeKey(key) {
+      return String(key || "").trim().toLowerCase();
+    }
+
+    function pick(row, candidates, fallbackIndex) {
+      const keys = Object.keys(row);
+      const matched = keys.find(key => candidates.some(c => normalizeKey(key).includes(c)));
+      if (matched && row[matched] != null) return row[matched];
+      return row[keys[fallbackIndex]];
+    }
+
+    function rowsToWords(rows) {
+      return rows.map(row => {
+        const word = pick(row, ["英文", "单词", "word", "term", "vocab"], 0);
+        const meaning = pick(row, ["中文", "释义", "解释", "meaning", "definition"], 1);
+        const extras = Object.entries(row)
+          .filter(([key, value]) => value && String(value).trim() && value !== word && value !== meaning)
+          .map(([key, value]) => `${key}: ${value}`)
+          .join("\n");
+
+        return {
+          word: String(word || "").trim(),
+          meaning: String(meaning || "").trim(),
+          extras
+        };
+      }).filter(item => item.word);
+    }
+
+    function parseCsv(text) {
+      const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
+      if (!lines.length) return [];
+      const splitLine = line => {
+        const cells = [];
+        let current = "";
+        let quoted = false;
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i];
+          const next = line[i + 1];
+          if (char === '"' && next === '"') {
+            current += '"';
+            i++;
+          } else if (char === '"') {
+            quoted = !quoted;
+          } else if (char === "," && !quoted) {
+            cells.push(current);
+            current = "";
+          } else {
+            current += char;
+          }
+        }
+        cells.push(current);
+        return cells.map(cell => cell.trim());
+      };
+      const header = splitLine(lines[0]);
+      return lines.slice(1).map(line => {
+        const cells = splitLine(line);
+        return Object.fromEntries(header.map((key, i) => [key || `第${i + 1}列`, cells[i] || ""]));
+      });
+    }
+
+    async function readFile(file) {
+      const ext = file.name.split(".").pop().toLowerCase();
+      if (ext === "csv") {
+        return rowsToWords(parseCsv(await file.text()));
+      }
+
+      if (!window.XLSX) {
+        showToast("Excel 解析库没加载成功。先导出 CSV 再导入也可以。");
+        return [];
+      }
+
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      if (rows.length) return rowsToWords(rows);
+
+      const raw = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      const simpleRows = raw.filter(row => row.some(Boolean)).map(row => ({
+        word: row[0] || "",
+        meaning: row[1] || "",
+        extra: row.slice(2).filter(Boolean).join(" / ")
+      }));
+      return rowsToWords(simpleRows);
+    }
+
+    function render() {
+      updateStats();
+      if (!state.words.length) return;
+
+      const item = state.words[state.index];
+      els.progress.textContent = `${state.index + 1} / ${state.words.length}`;
+      els.studyArea.innerHTML = `
+        <div class="card-wrap">
+          <article class="card ${state.flipped ? "flipped" : ""}" id="card">
+            <div class="face front">
+              <h2 class="word">${escapeHtml(item.word)}</h2>
+              <div class="sub">点击卡片查看释义</div>
+            </div>
+            <div class="face back">
+              <div class="meaning">${escapeHtml(item.meaning || "这个词还没有释义")}</div>
+              ${item.extras ? `<div class="meta">${escapeHtml(item.extras)}</div>` : ""}
+            </div>
+          </article>
+        </div>
+        <div class="actions">
+          <button class="red" data-score="unknown">不认识</button>
+          <button class="gold" data-score="fuzzy">模糊</button>
+          <button class="green" data-score="known">认识</button>
+        </div>
+        <div class="toolbar">
+          <button class="tool" id="speakBtn">🔊 发音</button>
+          <button class="tool" id="backBtn">上一张</button>
+          <button class="tool" id="restartBtn">重来</button>
+        </div>
+      `;
+
+      document.querySelector("#card").addEventListener("click", () => {
+        state.flipped = !state.flipped;
+        render();
+      });
+      document.querySelectorAll("[data-score]").forEach(button => {
+        button.addEventListener("click", () => score(button.dataset.score));
+      });
+      document.querySelector("#speakBtn").addEventListener("click", speak);
+      document.querySelector("#backBtn").addEventListener("click", previous);
+      document.querySelector("#restartBtn").addEventListener("click", restart);
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+      }[char]));
+    }
+
+    function score(type) {
+      if (!state.words.length) return;
+      state[type]++;
+      state.seen++;
+      markToday();
+      if (state.index < state.words.length - 1) {
+        state.index++;
+        state.flipped = false;
+        render();
+      } else {
+        updateStats();
+        showToast("这一轮打完了。坏消息要快说：模糊和不认识就是下一轮重点。");
+      }
+    }
+
+    function previous() {
+      if (state.index > 0) {
+        state.index--;
+        state.flipped = false;
+        render();
+      }
+    }
+
+    function restart() {
+      state.index = 0;
+      state.flipped = false;
+      state.known = 0;
+      state.fuzzy = 0;
+      state.unknown = 0;
+      state.seen = 0;
+      render();
+      showToast("已重开一轮。先跑起来，再修正。");
+    }
+
+    function shuffle() {
+      for (let i = state.words.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [state.words[i], state.words[j]] = [state.words[j], state.words[i]];
+      }
+      state.index = 0;
+      state.flipped = false;
+      render();
+      showToast("已洗牌。去没人走过的顺序。");
+    }
+
+    function speak() {
+      const item = state.words[state.index];
+      if (!item || !window.speechSynthesis) return showToast("当前浏览器不支持发音");
+      const utterance = new SpeechSynthesisUtterance(item.word);
+      utterance.lang = "en-US";
+      utterance.rate = .85;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(utterance);
+    }
+
+    function markToday() {
+      const today = new Date().toISOString().slice(0, 10);
+      if (state.lastDate === today) return;
+
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      state.streak = state.lastDate === yesterday ? state.streak + 1 : 1;
+      state.lastDate = today;
+      localStorage.setItem("cardWordStreak", String(state.streak));
+      localStorage.setItem("cardWordLastDate", today);
+    }
+
+    function updateStats() {
+      const total = state.words.length;
+      const rate = state.seen ? Math.round(state.known / state.seen * 100) : 0;
+      els.streak.textContent = state.streak;
+      els.total.textContent = total;
+      els.known.textContent = state.known;
+      els.rate.textContent = `${rate}%`;
+      els.progress.textContent = total ? `${state.index + 1} / ${total}` : "0 / 0";
+    }
+
+    els.fileInput.addEventListener("change", async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        state.words = await readFile(file);
+        state.index = 0;
+        state.flipped = false;
+        state.known = 0;
+        state.fuzzy = 0;
+        state.unknown = 0;
+        state.seen = 0;
+        if (!state.words.length) {
+          showToast("没有读到单词。检查一下前两列。");
+          return;
+        }
+        render();
+        showToast(`导入 ${state.words.length} 个单词。原型比 PPT 更有说服力。`);
+      } catch (error) {
+        console.error(error);
+        showToast("导入失败。可以先把 Excel 另存为 CSV 再试。");
+      }
+    });
+
+    els.shuffleBtn.addEventListener("click", shuffle);
+    els.todayBtn.addEventListener("click", () => showToast(`今日已过 ${state.seen} 张，认识 ${state.known} 张。`));
+    els.statsBtn.addEventListener("click", () => showToast(`认识 ${state.known}，模糊 ${state.fuzzy}，不认识 ${state.unknown}。`));
+
+    updateStats();
+  </script>
+</body>
+</html>
